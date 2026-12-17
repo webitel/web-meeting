@@ -15,6 +15,7 @@
 		"link:libs": "npm link @webitel/ui-sdk @webitel/ui-chats && npm run ls:libs",
 		"prepare": "husky",
 		"biome:ci:gh": "biome ci ./src --reporter=github",
+		"test:unit": "vitest run",
 		"test:unit:ci": "vitest run --coverage",
 		"typecheck:ci": "npm run typecheck"
 	},
