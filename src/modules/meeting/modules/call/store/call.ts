@@ -41,14 +41,20 @@ export const useCallStore = defineStore('meeting/call', () => {
 		deviceStreamMainTrack: microphoneStreamTrack,
 		deviceStream: microphoneDeviceStream,
 	} = storeToRefs(microphoneStore);
-	const { startSelectedDeviceStream: startMicrophoneStream } = microphoneStore;
+	const {
+		startSelectedDeviceStream: startMicrophoneStream,
+		cleanup: cleanupMicrophone,
+	} = microphoneStore;
 
 	const cameraStore = useCameraStore();
 	const {
 		deviceStreamMainTrack: cameraStreamTrack,
 		deviceStream: cameraDeviceStream,
 	} = storeToRefs(cameraStore);
-	const { startSelectedDeviceStream: startCameraStream } = cameraStore;
+	const {
+		startSelectedDeviceStream: startCameraStream,
+		cleanup: cleanupCamera,
+	} = cameraStore;
 
 	const speakerStore = useSpeakerStore();
 	const { selectedDeviceId: speakerDeviceId } = storeToRefs(speakerStore);
@@ -161,11 +167,6 @@ export const useCallStore = defineStore('meeting/call', () => {
 				 */
 				userAgent.value = markRaw(ua);
 
-				// Handle pagehide to cleanup
-				window.addEventListener('pagehide', async () => {
-					await closeUserAgent();
-				});
-
 				ua.on('connected', () => {
 					console.log('JsSIP User Agent connected');
 					resolve();
@@ -173,6 +174,7 @@ export const useCallStore = defineStore('meeting/call', () => {
 
 				ua.on('disconnected', () => {
 					console.warn('JsSIP User Agent disconnected');
+					reject(new Error('Connection failed'));
 				});
 
 				ua.on('registrationFailed', (event) => {
@@ -313,10 +315,14 @@ export const useCallStore = defineStore('meeting/call', () => {
 
 			createCallMediaStream();
 
-			await Promise.all([
+			const deviceStreams = await Promise.allSettled([
 				startCameraStream(),
 				startMicrophoneStream(),
 			]);
+			const failedDeviceStream = deviceStreams.find(
+				(result) => result.status === 'rejected',
+			);
+			if (failedDeviceStream) throw failedDeviceStream.reason;
 
 			// values are "!" coz tracks should be initialized after startCameraStream() and startMicrophoneStream()
 			callMediaStream.value?.addTrack(
@@ -325,6 +331,20 @@ export const useCallStore = defineStore('meeting/call', () => {
 			callMediaStream.value?.addTrack(
 				microphoneStreamTrack.value as MediaStreamTrack,
 			);
+
+			let isInitialMuteApplied = false;
+			const applyInitialMute = () => {
+				// apply initial video mute if requested
+				if (!startWithVideo) {
+					disableVideo();
+				}
+
+				// apply initial audio mute if requested
+				if (!startWithAudio) {
+					disableMicrophone();
+				}
+				isInitialMuteApplied = true;
+			};
 
 			const eventHandlers = {
 				progress: () => {
@@ -339,32 +359,19 @@ export const useCallStore = defineStore('meeting/call', () => {
 					 * initial mute should be applied before call is confirmed,
 					 * @see https://webitel.atlassian.net/browse/WTEL-8385
 					 */
-					// apply initial video mute if requested
-					if (!startWithVideo) {
-						disableVideo();
-					}
-
-					// apply initial audio mute if requested
-					if (!startWithAudio) {
-						disableMicrophone();
-					}
+					applyInitialMute();
 					sessionState.value = SessionState.RINGING;
 				},
 
 				confirmed: () => {
 					// Call is confirmed (200 OK)
 					console.log('2: Call confirmed');
+					if (session.value && !isInitialMuteApplied) applyInitialMute();
 					sessionState.value = SessionState.ACTIVE;
 
 					if (!session.value) return;
 
 					const receivers = session.value.connection?.getReceivers();
-
-					if (!initCallWithMicrophone.value) {
-						session.value?.mute({
-							audio: true,
-						});
-					}
 
 					sendInfo();
 
@@ -437,21 +444,31 @@ export const useCallStore = defineStore('meeting/call', () => {
 						e.info.contentType !== 'application/json';
 					if (localAnswerOrWrongContentType) return;
 
-					const data = JSON.parse(e.request.body);
-					if (typeof data.videoMuted === 'boolean') {
-						remoteVideoMuted.value = data.videoMuted;
-					}
+					try {
+						const data = JSON.parse(e.request.body);
+						if (typeof data.videoMuted === 'boolean') {
+							remoteVideoMuted.value = data.videoMuted;
+						}
 
-					if (typeof data.hold === 'boolean') {
-						callOnHold.value = data.hold;
+						if (typeof data.hold === 'boolean') {
+							callOnHold.value = data.hold;
+						}
+					} catch (err) {
+						console.error('Failed to parse call info:', err);
 					}
 				},
 			);
-			(window as unknown as Record<string, unknown>).currentCallRTCSession =
-				rtcSession; // For debugging
+			if (import.meta.env.DEV) {
+				(window as unknown as Record<string, unknown>).currentCallRTCSession =
+					rtcSession; // For debugging
+			}
 		} catch (err) {
 			console.error('Failed to make call:', err);
 			sessionState.value = SessionState.FAILED;
+			closeSession();
+			clearCallMediaStream();
+			cleanupCamera();
+			cleanupMicrophone();
 			throw err;
 		} finally {
 			isStartingCall.value = false;
@@ -656,6 +673,7 @@ export const useCallStore = defineStore('meeting/call', () => {
 	 */
 	window.addEventListener('pagehide', () => {
 		hangup(false);
+		closeUserAgent();
 	});
 
 	/**

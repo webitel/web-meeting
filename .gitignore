@@ -14,7 +14,12 @@ dist-ssr
 coverage
 *.local
 *.local.*
+.env
 .env.local
+*.pem
+*.key
+public/config.json
+public/config.jsonc
 
 /cypress/videos/
 /cypress/screenshots/

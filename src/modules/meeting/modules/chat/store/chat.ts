@@ -8,6 +8,7 @@ import { useChatWebSocket } from '../composables/useChatWebSocket.ts';
 import { useSafeChatMessaging } from '../composables/useSafeChatMessaging';
 import { WebsocketMessageType } from '../enums/WebsocketMessageType';
 import { WebsocketPayloadType } from '../enums/WebsocketPayloadType';
+import { buildFileUrl as buildOwnFileUrl } from '../scripts/buildFileUrl';
 import {
 	generateHistoryMessage,
 	generateMessage,
@@ -34,6 +35,7 @@ export const useChatStore = defineStore('meeting/chat', () => {
 	const messages = ref<UpdateNewMessage[]>([]);
 	const controller = shallowRef<ChatWebSocketApi | null>(null);
 	const reconnecting = ref(false);
+	let closedByClient = false;
 
 	const authStore = useAuthStore();
 	const { initialize: getNewToken } = authStore;
@@ -55,13 +57,14 @@ export const useChatStore = defineStore('meeting/chat', () => {
 
 	function createController() {
 		controller.value = useChatWebSocket(config.chat.host);
+		subscribeIncomingMessage();
 	}
 
 	function connect() {
 		if (!authData.value) return;
+		closedByClient = false;
 		if (!controller.value) createController();
 		controller.value?.open(authData.value);
-		subscribeIncomingMessage();
 	}
 
 	const { dispatchMessage, sendPendingMessages } = useSafeChatMessaging({
@@ -76,7 +79,7 @@ export const useChatStore = defineStore('meeting/chat', () => {
 			if (value) {
 				sendPendingMessages();
 				if (lastMessage.value) reloadHistory();
-			} else if (!reconnecting.value && oldValue) {
+			} else if (!reconnecting.value && !closedByClient && oldValue) {
 				handleDisconnect();
 			}
 		},
@@ -88,9 +91,11 @@ export const useChatStore = defineStore('meeting/chat', () => {
 	async function handleDisconnect() {
 		reconnecting.value = true;
 		try {
-			disconnect();
+			closeController();
 
 			await getNewToken();
+
+			if (closedByClient) return;
 
 			createController();
 			connect();
@@ -134,16 +139,11 @@ export const useChatStore = defineStore('meeting/chat', () => {
 	}
 
 	function buildFileUrl(fileUrl: string): string {
-		if (!authData.value) return fileUrl;
-		const params = new URLSearchParams(
-			Object.fromEntries(
-				Object.entries(authData.value).map(([key, value]) => [
-					key.toLowerCase(),
-					value,
-				]),
-			),
+		return buildOwnFileUrl(
+			fileUrl,
+			config.chat.filesEndpointUrl,
+			authData.value,
 		);
-		return `${fileUrl}?${params.toString()}`;
 	}
 
 	async function sendFiles(files: File[]) {
@@ -167,14 +167,6 @@ export const useChatStore = defineStore('meeting/chat', () => {
 		);
 	}
 
-	async function loadFile(fileId: string) {
-		if (!authData.value) return;
-		await PortalFilesAPI.get({
-			url: `${config.chat.filesEndpointUrl}/${fileId}`,
-			headers: authData.value,
-		});
-	}
-
 	// reload message history
 	// we are not uploading all history, but new messages from the offset of the last one saved on our side
 
@@ -185,11 +177,16 @@ export const useChatStore = defineStore('meeting/chat', () => {
 		dispatchMessage(message);
 	}
 
-	function disconnect() {
+	function closeController() {
 		if (controller.value) {
 			controller.value.close();
 			controller.value = null;
 		}
+	}
+
+	function disconnect() {
+		closedByClient = true;
+		closeController();
 	}
 
 	// TODO - порефакторити в кінці
@@ -224,7 +221,6 @@ export const useChatStore = defineStore('meeting/chat', () => {
 		disconnect,
 		sendTextMessage,
 		sendFiles,
-		loadFile,
 		buildFileUrl,
 	};
 });
