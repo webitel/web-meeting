@@ -194,6 +194,41 @@ describe('call store', () => {
 		expect(mocks.muted.video).toBe(false);
 	});
 
+	it('keeps microphone and camera off when turned off while connecting', async () => {
+		const store = createStore();
+		const call = store.makeCall();
+
+		store.toggleMute();
+		store.toggleVideo();
+		await connect();
+		await call;
+		mocks.callOptions?.eventHandlers.confirmed();
+
+		expect(mocks.muted).toEqual({
+			audio: true,
+			video: true,
+		});
+	});
+
+	it('keeps microphone and camera on when turned on while connecting', async () => {
+		const store = createStore();
+		store.disableMicrophone();
+		store.disableVideo();
+		const call = store.makeCall();
+
+		store.toggleMute();
+		store.toggleVideo();
+		await connect();
+		await call;
+		mocks.callOptions?.eventHandlers.progress();
+		mocks.callOptions?.eventHandlers.confirmed();
+
+		expect(mocks.muted).toEqual({
+			audio: false,
+			video: false,
+		});
+	});
+
 	it('releases devices and the user agent when joining fails', async () => {
 		const error = new Error('No microphone');
 		mocks.startMicrophone.mockRejectedValue(error);

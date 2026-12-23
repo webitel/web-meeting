@@ -301,9 +301,6 @@ export const useCallStore = defineStore('meeting/call', () => {
 	}): Promise<void> {
 		isStartingCall.value = true;
 
-		const startWithAudio = options?.withAudio ?? initCallWithMicrophone.value;
-		const startWithVideo = options?.withVideo ?? initCallWithVideo.value;
-
 		try {
 			sessionState.value = SessionState.CONNECTING;
 			wasManuallyHungUp.value = false;
@@ -335,12 +332,12 @@ export const useCallStore = defineStore('meeting/call', () => {
 			let isInitialMuteApplied = false;
 			const applyInitialMute = () => {
 				// apply initial video mute if requested
-				if (!startWithVideo) {
+				if (!(options?.withVideo ?? initCallWithVideo.value)) {
 					disableVideo();
 				}
 
 				// apply initial audio mute if requested
-				if (!startWithAudio) {
+				if (!(options?.withAudio ?? initCallWithMicrophone.value)) {
 					disableMicrophone();
 				}
 				isInitialMuteApplied = true;
