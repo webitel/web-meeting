@@ -7,5 +7,6 @@ delete (instance.defaults.headers as Record<string, unknown>)[
 ];
 instance.interceptors.request.clear();
 instance.interceptors.response.clear();
+instance.defaults.allowAbsoluteUrls = true;
 
 export default instance;
