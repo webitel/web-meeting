@@ -14,7 +14,6 @@
         :chat-actions="chatActions"
         :submit-on-enter="!isMobileDevice"
         without-avatars
-        @load="loadFile"
         @[`action:${ChatAction.SendMessage}`]="localSendMessage"
         @[`action:${ChatAction.AttachFiles}`]="localSendFile"
       />
@@ -33,6 +32,7 @@ import type { ResultCallbacks } from '@webitel/ui-sdk/src/types';
 import { storeToRefs } from 'pinia';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useAuthStore } from '../../../../auth/stores/auth';
 import { isMobile } from '../../../../mainScene/scripts/isMobile';
 import SidebarContentWrapper from '../../../../sidebar/components/shared/sidebar-content-wrapper.vue';
 import { useChatStore } from '../store/chat';
@@ -45,7 +45,8 @@ const { t } = useI18n();
 
 const chatStore = useChatStore();
 const { messages } = storeToRefs(chatStore);
-const { sendTextMessage, sendFiles, loadFile, buildFileUrl } = chatStore;
+const { sendTextMessage, sendFiles, buildFileUrl } = chatStore;
+const { chatAccount } = storeToRefs(useAuthStore());
 
 const isMobileDevice = isMobile();
 
@@ -73,7 +74,9 @@ const uiMessages = computed<UiChatMessageType[]>(() => {
 				id: Number(msg.from.id),
 				name: msg.from.name,
 				type: msg.from.type,
-				self: msg.from.name === 'You',
+				self:
+					msg.from.name === 'You' &&
+					msg.from.type === chatAccount.value?.user?.type,
 			},
 		};
 

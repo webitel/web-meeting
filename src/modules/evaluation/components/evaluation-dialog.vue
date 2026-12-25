@@ -48,7 +48,7 @@ const sendEvaluation = async (value: EvaluationValuesType) => {
 	try {
 		await EvaluationAPI.post(
 			{
-				url: `${config?.evaluation.endpointUrl}/${meetingId.value}/satisfaction`,
+				url: `${config?.evaluation.endpointUrl}/${encodeURIComponent(meetingId.value)}/satisfaction`,
 			},
 			{
 				satisfaction: String(config?.evaluation[gradeKey]),

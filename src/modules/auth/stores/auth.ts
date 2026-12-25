@@ -41,6 +41,11 @@ export const useAuthStore = defineStore('auth', () => {
 	);
 
 	const initialize = async () => {
+		if (/\p{Cc}/u.test(meetingId.value)) {
+			isInvalidLink.value = true;
+			return;
+		}
+
 		try {
 			isInvalidLink.value = false;
 			isAuthorizingInProgress.value = true;

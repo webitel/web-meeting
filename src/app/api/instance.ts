@@ -6,5 +6,6 @@ delete (instance.defaults.headers as Record<string, unknown>)[
 	'X-Webitel-Access'
 ];
 instance.interceptors.request.clear();
+instance.interceptors.response.clear();
 
 export default instance;

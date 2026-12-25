@@ -29,7 +29,7 @@ const { opened: sidebarPanelOpened } = storeToRefs(sidebarStore);
 
 const chatStore = useChatStore();
 const { isConnected: isChatConnected } = storeToRefs(chatStore);
-const { connect: chatConnect } = chatStore;
+const { connect: chatConnect, disconnect: chatDisconnect } = chatStore;
 
 const closeSidebarPanel = () => {
 	if (sidebarPanelOpened) sidebarStore.close();
@@ -48,6 +48,8 @@ const openChatConnection = () => {
 };
 
 watch(isSessionStateFinished, (value) => {
-	if (value) closeSidebarPanel();
+	if (!value) return;
+	closeSidebarPanel();
+	chatDisconnect();
 });
 </script>

@@ -75,10 +75,11 @@ const putPortalFile = async (params: {
 }): Promise<PortalFileUploadResult> => {
 	const { url, file, uploadId, headers } = params;
 
-	const finalUrl = `${url}?uploadId=${uploadId}`;
-
-	const responce = await instance.put(finalUrl, file, {
+	const responce = await instance.put(url, file, {
 		headers,
+		params: {
+			uploadId,
+		},
 	});
 	return applyTransform(responce.data, [
 		snakeToCamel(),
